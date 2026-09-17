@@ -46,7 +46,7 @@ public class CookieJar implements ClientModInitializer {
         MidnightConfig.init("cookiejar", CookieJarConfig.class);
         KeyMapping openCookiesKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.cookiejar.open",
-                InputConstants.Type.KEYSYM,
+                InputConstants.Type.KEYBOARD,
                 InputConstants.UNKNOWN.getValue(),
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("cookiejar", "general"))
         ));

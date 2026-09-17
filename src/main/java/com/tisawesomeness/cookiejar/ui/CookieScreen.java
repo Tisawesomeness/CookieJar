@@ -2,6 +2,7 @@ package com.tisawesomeness.cookiejar.ui;
 
 import com.tisawesomeness.cookiejar.CookieJar;
 import com.tisawesomeness.cookiejar.CookieUtil;
+import com.tisawesomeness.cookiejar.DialogUtil;
 import eu.midnightdust.lib.config.MidnightConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -23,16 +24,17 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import org.apache.commons.codec.DecoderException;
 import org.apache.commons.codec.binary.Hex;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -48,9 +50,15 @@ public class CookieScreen extends Screen {
     private static final Identifier CROSS_BUTTON = Identifier.withDefaultNamespace("widget/cross_button");
     private static final Identifier CROSS_BUTTON_HIGHLIGHTED = Identifier.withDefaultNamespace("widget/cross_button_highlighted");
 
+    private static final List<DialogUtil.Filter> NBT_FILTER = List.of(
+            new DialogUtil.Filter(Component.translatable("gui.cookiejar.cookie_editor.nbt_files"), "nbt"),
+            new DialogUtil.Filter(Component.translatable("gui.cookiejar.cookie_editor.all_files"), "*")
+    );
+
     private final Screen parent;
-    // reference to the same cookie map used in the network handler
+    // reference to the same cookie map used in the network handler (not synchronized!)
     private final Map<Identifier, byte[]> cookies;
+    private final AtomicReference<@Nullable Map<Identifier, byte[]>> importedRef = new AtomicReference<>();
 
     // Row 1
     private Button addButton;
@@ -95,7 +103,7 @@ public class CookieScreen extends Screen {
         boolean allCookieActionsSupported = CookieJar.getNetworkListener() != null;
 
         // Row 1
-        addButton = Button.builder(Component.literal("+"), button -> addCookie())
+        addButton = Button.builder(Component.literal("+"), _ -> addCookie())
                 .bounds(PADDING, PADDING, TEXTURE_SIZE, TEXTURE_SIZE)
                 .tooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.add_cookie")))
                 .build();
@@ -128,7 +136,7 @@ public class CookieScreen extends Screen {
             setPayloadWidget(payloadWidget, payloadStr, payload -> payloadToAdd = payload);
         });
 
-        transferButton = Button.builder(Component.literal("➡"), button -> {
+        transferButton = Button.builder(Component.literal("➡"), _ -> {
                     minecraft.gui.setScreen(new TransferScreen(this));
                 })
                 .bounds(
@@ -141,7 +149,7 @@ public class CookieScreen extends Screen {
                 .build();
         transferButton.active = allCookieActionsSupported;
 
-        settingsButton = Button.builder(Component.literal("\uD83D\uDD27"), button -> {
+        settingsButton = Button.builder(Component.literal("\uD83D\uDD27"), _ -> {
                     minecraft.gui.setScreen(MidnightConfig.getScreen(this, "cookiejar"));
                 })
                 .bounds(
@@ -172,7 +180,7 @@ public class CookieScreen extends Screen {
         filterWidget.setTextColor(CookieJar.COLOR_SUGGESTION);
         filterWidget.setResponder(this::editFilter);
 
-        dataTypeButton = Button.builder(Component.literal("S"), button -> cycleDataType())
+        dataTypeButton = Button.builder(Component.literal("S"), _ -> cycleDataType())
                 .bounds(
                         PADDING + KEY_WIDTH + PADDING,
                         PADDING + TEXTURE_SIZE + PADDING,
@@ -182,7 +190,7 @@ public class CookieScreen extends Screen {
                 .build();
         // Data type set at end, after cookie widget initialized
 
-        importButton = Button.builder(Component.literal("\uD83D\uDCE4"), button -> importCookies())
+        importButton = Button.builder(Component.literal("\uD83D\uDCE4"), _ -> importCookies())
                 .bounds(
                         width - (SCROLLER_WIDTH + (TEXTURE_SIZE + PADDING) * 3 + IMPORT_METHOD_WIDTH + PADDING),
                         PADDING + TEXTURE_SIZE + PADDING,
@@ -192,7 +200,7 @@ public class CookieScreen extends Screen {
                 .tooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.import")))
                 .build();
 
-        importMethodButton = Button.builder(Component.literal(""), button -> cycleImportMethod())
+        importMethodButton = Button.builder(Component.literal(""), _ -> cycleImportMethod())
                 .bounds(
                         width - (SCROLLER_WIDTH + (TEXTURE_SIZE + PADDING) * 2 + IMPORT_METHOD_WIDTH + PADDING),
                         PADDING + TEXTURE_SIZE + PADDING,
@@ -202,7 +210,7 @@ public class CookieScreen extends Screen {
                 .build();
         setImportMethod(importMethod);
 
-        exportButton = Button.builder(Component.literal("\uD83D\uDCE5"), button -> exportCookies())
+        exportButton = Button.builder(Component.literal("\uD83D\uDCE5"), _ -> exportCookies())
                 .bounds(
                         width - (SCROLLER_WIDTH + (TEXTURE_SIZE + PADDING) * 2),
                         PADDING + TEXTURE_SIZE + PADDING,
@@ -218,7 +226,7 @@ public class CookieScreen extends Screen {
                 TEXTURE_SIZE,
                 TEXTURE_SIZE,
                 new WidgetSprites(CROSS_BUTTON, CROSS_BUTTON_HIGHLIGHTED),
-                button -> clear(),
+                _ -> clear(),
                 Component.translatable("gui.cookiejar.cookie_editor.clear")
         );
         clearButton.setTooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.clear")));
@@ -336,20 +344,26 @@ public class CookieScreen extends Screen {
     }
 
     private void importCookies() {
-        // Reminder: Do NOT pass user input into tinyfd
-        String pathStr = TinyFileDialogs.tinyfd_openFileDialog((CharSequence) null, null, null, null, false);
-        if (pathStr == null) {
+        DialogUtil.showOpenFileDialog(NBT_FILTER, this::importCookies);
+    }
+    private void importCookies(@Nullable Path path) {
+        if (path == null) {
             return;
         }
-        CompoundTag nbt;
-        try {
-            // No cookie file should get anywhere close to 1G, but just in case...
-            nbt = NbtIo.readCompressed(Paths.get(pathStr), NbtAccounter.create(CookieUtil.ONE_GIGABYTE));
-        } catch (IOException e) {
-            CookieJar.LOGGER.error("Failed to import cookies", e);
-            return;
-        }
-        Map<Identifier, byte[]> imported = CookieUtil.fromNbt(nbt);
+        Util.nonCriticalIoPool().execute(() -> {
+            CompoundTag nbt;
+            try {
+                // No cookie file should get anywhere close to 1G, but just in case...
+                nbt = NbtIo.readCompressed(path, NbtAccounter.create(CookieUtil.ONE_GIGABYTE));
+            } catch (IOException e) {
+                CookieJar.LOGGER.error("Failed to import cookies", e);
+                return;
+            }
+            // Must delay editing cookies until render thread tick() to minimize synchronization issues
+            importedRef.set(CookieUtil.fromNbt(nbt));
+        });
+    }
+    private void importCookies(Map<Identifier, byte[]> imported) {
         switch (importMethod) {
             case ADD -> imported.forEach(cookies::putIfAbsent);
             case MERGE -> cookies.putAll(imported);
@@ -363,16 +377,19 @@ public class CookieScreen extends Screen {
     }
 
     private void exportCookies() {
-        // Reminder: Do NOT pass user input into tinyfd
-        String pathStr = TinyFileDialogs.tinyfd_saveFileDialog((CharSequence) null, null, null, null);
-        if (pathStr == null) {
+        DialogUtil.showSaveFileDialog(NBT_FILTER, this::exportCookies);
+    }
+    private void exportCookies(@Nullable Path path) {
+        if (path == null) {
             return;
         }
-        try {
-            NbtIo.writeCompressed(CookieUtil.toNbt(cookies), Paths.get(pathStr));
-        } catch (IOException e) {
-            CookieJar.LOGGER.error("Failed to export cookies", e);
-        }
+        Util.nonCriticalIoPool().execute(() -> {
+            try {
+                NbtIo.writeCompressed(CookieUtil.toNbt(cookies), path);
+            } catch (IOException e) {
+                CookieJar.LOGGER.error("Failed to export cookies", e);
+            }
+        });
     }
 
     private void clear() {
@@ -420,6 +437,11 @@ public class CookieScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        // Accept incoming cookies from IO thread
+        Map<Identifier, byte[]> imported = importedRef.getAndSet(null);
+        if (imported != null) {
+            importCookies(imported);
+        }
         // Connection status could have changed since menu opened
         boolean allCookieActionsSupported = CookieJar.getNetworkListener() != null;
         cookieWidget.children().forEach(c -> c.setSendButtonActive(allCookieActionsSupported));
@@ -490,12 +512,12 @@ public class CookieScreen extends Screen {
                 deleteButton = new ImageButton(
                         CONTENT_PADDING, 0, TEXTURE_SIZE, TEXTURE_SIZE,
                         new WidgetSprites(CROSS_BUTTON, CROSS_BUTTON_HIGHLIGHTED),
-                        button -> deleteCookie(),
+                        _ -> deleteCookie(),
                         Component.translatable("gui.cookiejar.cookie_editor.delete")
                 );
                 deleteButton.setTooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.delete")));
 
-                sendButton = Button.builder(Component.literal("\uD83D\uDCE8"), button -> sendCookie())
+                sendButton = Button.builder(Component.literal("\uD83D\uDCE8"), _ -> sendCookie())
                         .bounds(CONTENT_PADDING + TEXTURE_SIZE + CONTENT_PADDING, 0, TEXTURE_SIZE, TEXTURE_SIZE)
                         .tooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.send")))
                         .build();
@@ -513,7 +535,7 @@ public class CookieScreen extends Screen {
                 keyWidget.setValue(key.toString());
                 keyWidget.setResponder(this::editKey);
 
-                copyButton = Button.builder(Component.literal("\uD83D\uDCCB"), button -> copyPayload())
+                copyButton = Button.builder(Component.literal("\uD83D\uDCCB"), _ -> copyPayload())
                         .bounds((CONTENT_PADDING + TEXTURE_SIZE) * 2 + CONTENT_PADDING + KEY_WIDTH + CONTENT_PADDING, 0, TEXTURE_SIZE, TEXTURE_SIZE)
                         .tooltip(Tooltip.create(Component.translatable("gui.cookiejar.cookie_editor.copy_payload")))
                         .build();

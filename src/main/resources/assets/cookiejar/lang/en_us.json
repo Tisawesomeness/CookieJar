@@ -34,8 +34,11 @@
   "gui.cookiejar.cookie_editor.import_add_description": "Adds cookies from file. Existing cookies are unchanged.",
   "gui.cookiejar.cookie_editor.import_merge": "Merge",
   "gui.cookiejar.cookie_editor.import_merge_description": "Merges existing and imported cookies, overwriting existing cookies.",
+  "gui.cookiejar.cookie_editor.nbt_files": "NBT files",
+  "gui.cookiejar.cookie_editor.all_files": "All files",
   "gui.cookiejar.transfer_screen.title": "Transfer",
   "gui.cookiejar.transfer_screen.server_address": "Server Address",
   "gui.cookiejar.transfer_screen.server_address_placeholder": "hostname:port",
-  "gui.cookiejar.transfer_screen.connect": "Connect"
+  "gui.cookiejar.transfer_screen.connect": "Connect",
+  "gui.cookiejar.transfer_screen.back": "Back"
 }
