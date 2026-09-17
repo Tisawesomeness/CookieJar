@@ -16,7 +16,7 @@ import net.minecraft.network.protocol.common.ClientboundTransferPacket;
 public class TransferScreen extends Screen {
 
     private static final int SERVER_WIDTH = 250;
-    private static final int CONNECT_WIDTH = 80;
+    private static final int BUTTON_WIDTH = 80;
     private static final int HEIGHT = 16;
     private static final int PADDING = 4;
 
@@ -25,6 +25,7 @@ public class TransferScreen extends Screen {
     private ClientboundTransferPacket outgoingPacket;
 
     private EditBox serverField;
+    private Button backButton;
     private Button connectButton;
 
     protected TransferScreen(Screen parent) {
@@ -47,15 +48,23 @@ public class TransferScreen extends Screen {
         serverField.setTextColor(CookieJar.COLOR_SUGGESTION);
         serverField.setResponder(this::editServer);
 
-        connectButton = Button.builder(Component.translatable("gui.cookiejar.transfer_screen.connect"), button -> connect())
+        backButton = Button.builder(Component.translatable("gui.cookiejar.transfer_screen.back"), _ -> onClose())
                 .bounds(
-                        width / 2 - CONNECT_WIDTH / 2,
+                        width / 2 - BUTTON_WIDTH - PADDING,
                         height / 2 + HEIGHT + PADDING / 2,
-                        CONNECT_WIDTH,
+                        BUTTON_WIDTH,
+                        HEIGHT)
+                .build();
+        connectButton = Button.builder(Component.translatable("gui.cookiejar.transfer_screen.connect"), _ -> connect())
+                .bounds(
+                        width / 2 + PADDING,
+                        height / 2 + HEIGHT + PADDING / 2,
+                        BUTTON_WIDTH,
                         HEIGHT)
                 .build();
 
         addRenderableWidget(serverField);
+        addRenderableWidget(backButton);
         addRenderableWidget(connectButton);
     }
 
