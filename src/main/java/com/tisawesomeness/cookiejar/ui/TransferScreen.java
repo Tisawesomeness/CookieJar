@@ -97,7 +97,7 @@ public class TransferScreen extends Screen {
         }
         // save packet so the mixin can detect whether a received packet was from this screen
         // and let the packet through even when configured to ignore transfers
-        outgoingPacket = new ClientboundTransferPacket(serverAddress.getHost(), serverAddress.getPort());
+        outgoingPacket = new ClientboundTransferPacket(serverAddress.getHost(), serverAddress.getPort(), serverAddress.getProperties().asMap());
         handler.handleTransfer(outgoingPacket);
         // check happens in `onServerTransfer` mixin so packet isn't needed anymore
         this.outgoingPacket = null;

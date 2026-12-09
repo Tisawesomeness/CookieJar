@@ -634,10 +634,10 @@ public class CookieScreen extends Screen {
             }
 
             @Override
-            public void extractContent(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float deltaTicks) {
+            public void extractContent(@NonNull GuiGraphicsExtractor graphics, boolean hovered) {
                 children.forEach(child -> {
                     child.setY(getY());
-                    child.extractRenderState(graphics, mouseX, mouseY, deltaTicks);
+                    child.extractRenderState(graphics);
                 });
             }
         }

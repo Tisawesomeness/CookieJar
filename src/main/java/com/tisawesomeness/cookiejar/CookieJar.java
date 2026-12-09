@@ -8,6 +8,7 @@ import com.tisawesomeness.cookiejar.ui.TransferScreen;
 import eu.midnightdust.lib.config.MidnightConfig;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -43,13 +44,13 @@ public class CookieJar implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         // Also inits ModMenu integration
-        MidnightConfig.init("cookiejar", CookieJarConfig.class);
+        MidnightConfig.register("cookiejar", CookieJarConfig.class);
         KeyMapping openCookiesKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.cookiejar.open",
                 InputConstants.Type.KEYBOARD,
                 InputConstants.UNKNOWN.getValue(),
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("cookiejar", "general"))
-        ));
+        ), KeyMappingContext.IN_GAME);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openCookiesKey.consumeClick()) {
                 tryOpenCookieScreen(client);
